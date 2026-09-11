@@ -345,6 +345,12 @@
   </div>
 
   <div class="field">
+    <label style="margin-bottom:2px;">毎回付ける一文（念押し）</label>
+    <div class="hint" style="margin-bottom:10px;">ここに書いた文が、送信するたび自動でメッセージの末尾に付きます。忘れられやすいルールを書いておくと守られやすくなります。例:「」は使わない</div>
+    <textarea id="reminderInput" rows="3" placeholder="例: ※「」は使わない"></textarea>
+  </div>
+
+  <div class="field">
     <label>送信する履歴の範囲</label>
     <select id="historyLimit">
       <option value="6">直近3往復</option>
@@ -453,6 +459,7 @@ function newRoom(name) {
     promptBlocksBackup: null, // 直前に保存していた内容（1世代のみ保持）
     systemPrompt: '',
     historyLimit: 10,
+    reminder: '',
     theme: 'blue',
     avatar: null, // { src: dataURL, offsetX, offsetY, zoom }
     favorite: false,
@@ -562,6 +569,7 @@ const modelSelect = document.getElementById('modelSelect');
 const webSearchToggle = document.getElementById('webSearchToggle');
 const historyLimitSelect = document.getElementById('historyLimit');
 const temperatureSelect = document.getElementById('temperatureSelect');
+const reminderInput = document.getElementById('reminderInput');
 const jpyRateInput = document.getElementById('jpyRate');
 const charCount = document.getElementById('charCount');
 const togglePw = document.getElementById('togglePw');
@@ -693,6 +701,7 @@ settingsBtn.addEventListener('click', () => {
   historyLimitSelect.value = String(room.historyLimit);
   temperatureSelect.value = String(room.temperature !== undefined ? room.temperature : 0.6);
   jpyRateInput.value = store.jpyRate;
+  reminderInput.value = room.reminder || '';
 
   // 編集用の一時データにコピー（キャンセルしたら破棄される）
   editingBlocks = {
@@ -825,6 +834,7 @@ saveSettingsBtn.addEventListener('click', () => {
   room.systemPrompt = buildCombinedPrompt(room); // 互換用
   room.historyLimit = parseInt(historyLimitSelect.value, 10);
   room.temperature = parseFloat(temperatureSelect.value);
+  room.reminder = reminderInput.value;
   room.avatar = editingAvatar;
   room.theme = editingTheme;
   store.apiKey = apiKeyInput.value.trim();
@@ -1492,6 +1502,20 @@ async function callGeminiAPI(room) {
       parts: [{ text }]
     };
   });
+
+  // 「毎回付ける一文」を、送信時だけ最後のユーザー発言の末尾に足す（履歴には残さない）
+  const reminder = (room.reminder || '').trim();
+  if (reminder) {
+    for (let i = contents.length - 1; i >= 0; i--) {
+      if (contents[i].role === 'user') {
+        contents[i] = {
+          role: 'user',
+          parts: [{ text: contents[i].parts[0].text + '\n\n' + reminder }]
+        };
+        break;
+      }
+    }
+  }
 
   const combinedPrompt = buildCombinedPrompt(room);
   const body = {
